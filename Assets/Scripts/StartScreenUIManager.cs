@@ -118,7 +118,9 @@ public class StartScreenUIManager : MonoBehaviour
 
     private async void PlayAsGuest()
     {
-        await AuthManager.Instance.GuestLogin();
+        bool success = await AuthManager.Instance.GuestLogin();
+        if (!success) return; // stay on the sign-in screen rather than entering with no user
+
         CloseSignInScreen();
         OpenStartScreen();
     }

@@ -73,7 +73,7 @@ public class PlayerDataManager : MonoBehaviour
         FlushPendingSave();
     }
 
-    private void FlushPendingSave()
+    public void FlushPendingSave()
     {
         if (!savePending) return;
         savePending = false;
@@ -128,6 +128,41 @@ public class PlayerDataManager : MonoBehaviour
         {
             Profile.dailyHighScore = 0;
             Profile.dailyHighScoreDate = today;
+        }
+    }
+
+    /// <summary>
+    /// After a guest signs in or creates an account, carry their local high scores over
+    /// (keeping whichever is higher), then clear the local guest scores.
+    /// </summary>
+    public async Task SyncGuestScoresToAccount()
+    {
+        bool hasGuestData = PlayerPrefs.HasKey(GUEST_HIGH_SCORE_KEY) || PlayerPrefs.HasKey(GUEST_DAILY_HIGH_SCORE_KEY);
+        if (!hasGuestData) return;
+        if (Profile == null || AuthManager.Instance == null || !AuthManager.Instance.IsSignedIn || AuthManager.Instance.IsGuest) return;
+
+        int guestNormal = PlayerPrefs.GetInt(GUEST_HIGH_SCORE_KEY, 0);
+        int guestDaily = PlayerPrefs.GetInt(GUEST_DAILY_HIGH_SCORE_KEY, 0);
+        string guestDailyDate = PlayerPrefs.GetString(GUEST_DAILY_DATE_KEY, "");
+
+        RolloverDailyIfNeeded();
+
+        bool normalImproved = guestNormal > Profile.normalHighScore;
+        bool dailyImproved = guestDailyDate == Profile.dailyHighScoreDate && guestDaily > Profile.dailyHighScore;
+
+        if (normalImproved) Profile.normalHighScore = guestNormal;
+        if (dailyImproved) Profile.dailyHighScore = guestDaily;
+
+        PlayerPrefs.DeleteKey(GUEST_HIGH_SCORE_KEY);
+        PlayerPrefs.DeleteKey(GUEST_DAILY_HIGH_SCORE_KEY);
+        PlayerPrefs.DeleteKey(GUEST_DAILY_DATE_KEY);
+        PlayerPrefs.Save();
+
+        if (normalImproved || dailyImproved)
+        {
+            await SaveProfile();
+            if (normalImproved) await UpdateLeaderboardEntry(isDaily: false);
+            if (dailyImproved) await UpdateLeaderboardEntry(isDaily: true);
         }
     }
 

@@ -61,6 +61,7 @@ public class AuthManager : MonoBehaviour
         {
             await Auth.SignInWithEmailAndPasswordAsync(email, password);
             await PlayerDataManager.Instance.LoadOrCreateUser();
+            await PlayerDataManager.Instance.SyncGuestScoresToAccount();
             return true;
         }
         catch (System.Exception ex)
@@ -81,8 +82,18 @@ public class AuthManager : MonoBehaviour
         try
         {
             await Auth.CreateUserWithEmailAndPasswordAsync(email, password);
-            await User.SendEmailVerificationAsync();
+            try
+            {
+                await User.SendEmailVerificationAsync();
+            }
+            catch (System.Exception ex)
+            {
+                // The account exists at this point; don't abandon it just because the email failed.
+                // The player can use "Resend" later.
+                Debug.LogWarning("Could not send verification email: " + ex.Message);
+            }
             await PlayerDataManager.Instance.CreateNewUser(username, email);
+            await PlayerDataManager.Instance.SyncGuestScoresToAccount();
             return true;
         }
         catch (System.Exception ex)
@@ -92,22 +103,24 @@ public class AuthManager : MonoBehaviour
         }
     }
 
-    public async Task GuestLogin()
+    public async Task<bool> GuestLogin()
     {
         if (!firebaseReady)
         {
             Debug.LogError("Firebase not initialized yet. Try again in a moment.");
-            return;
+            return false;
         }
 
         try
         {
             await Auth.SignInAnonymouslyAsync();
             await PlayerDataManager.Instance.LoadOrCreateUser();
+            return true;
         }
         catch (System.Exception ex)
         {
             Debug.LogError("Guest login failed: " + ex.Message);
+            return false;
         }
     }
 
@@ -115,6 +128,7 @@ public class AuthManager : MonoBehaviour
     {
         if (Auth != null)
         {
+            PlayerDataManager.Instance?.FlushPendingSave(); // while the user is still authenticated
             Auth.SignOut();
             PlayerDataManager.Instance?.ClearProfile();
         }

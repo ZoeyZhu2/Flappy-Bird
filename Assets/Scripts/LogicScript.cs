@@ -150,11 +150,16 @@ public class LogicScript : MonoBehaviour
 
         bool isDaily = GameModeManager.Instance.GetCurrentMode() == GameMode.DailySeed;
 
-        if (AuthManager.Instance.IsSignedIn)
+        // Compare against the score from *before* this run, so merely tying the old high score
+        // isn't reported as a new record.
+        int previousHigh = GetCurrentHighScore(isDaily);
+        PlayerDataManager.Instance.TryUpdateHighScore(playerScore, isDaily);
+        bool isNewHigh = PlayerDataManager.Instance.Profile != null && playerScore > previousHigh;
+
+        var auth = AuthManager.Instance;
+        if (auth.IsSignedIn && !auth.IsGuest)
         {
-            PlayerDataManager.Instance.TryUpdateHighScore(playerScore, isDaily);
-            int newHigh = GetCurrentHighScore(isDaily);
-            if (playerScore == newHigh && playerScore > 0)
+            if (isNewHigh)
             {
                 newHighScore.gameObject.SetActive(true);
                 newHighScore.text = "NEW HIGH SCORE: " + playerScore;
@@ -167,9 +172,20 @@ public class LogicScript : MonoBehaviour
         }
         else
         {
-            openCreateAccount.gameObject.SetActive(true);
-            openSignIn.gameObject.SetActive(true);
-            skipButton.gameObject.SetActive(true);
+            // Guest (anonymous) or not signed in: offer to create an account / sign in
+            // so their score isn't lost.
+            if (isNewHigh)
+            {
+                newHighScore.gameObject.SetActive(true);
+                newHighScore.text = "NEW HIGH SCORE: " + playerScore;
+            }
+
+            if (isNewHigh || !auth.IsSignedIn)
+            {
+                openCreateAccount.gameObject.SetActive(true);
+                openSignIn.gameObject.SetActive(true);
+                skipButton.gameObject.SetActive(true);
+            }
         }
 
         highScore = GetCurrentHighScore(isDaily);
