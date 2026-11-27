@@ -19,6 +19,7 @@ public class LogicScript : MonoBehaviour
     [SerializeField] private Text scoreText;
     [SerializeField] private Text highScoreText;
     [SerializeField] private GameObject gameOverScreen;
+    [SerializeField] private Button playAgainButton;
     [SerializeField] private TMP_Text newHighScore;
     [SerializeField] private TMP_Text verifyEmailWarning;
     [SerializeField] private Button resendEmailButton;
@@ -71,6 +72,8 @@ public class LogicScript : MonoBehaviour
         inputActions.UI.PlayAgain.performed += OnPlayAgain;
         inputActions.UI.PlayAgain.Enable();
 
+        if (playAgainButton != null) playAgainButton.onClick.AddListener(RestartGame);
+
         openCreateAccount.onClick.AddListener(ShowCreateAccount);
         openSignIn.onClick.AddListener(ShowSignIn);
         skipButton.onClick.AddListener(RestartGame);
@@ -78,8 +81,18 @@ public class LogicScript : MonoBehaviour
         createAccountButton.onClick.AddListener(CreateAccount);
         signInButton.onClick.AddListener(SignIn);
 
-        closeCreateAccountButton.onClick.AddListener(() => createAccountCanvas.SetActive(false));
-        closeSignInButton.onClick.AddListener(() => signInCanvas.SetActive(false));
+        closeCreateAccountButton.onClick.AddListener(() =>
+        {
+            createAccountCanvas.SetActive(false);
+            inputActions.Player.Enable();
+            inputActions.UI.Pause.Enable();
+        });
+        closeSignInButton.onClick.AddListener(() =>
+        {
+            signInCanvas.SetActive(false);
+            inputActions.Player.Enable();
+            inputActions.UI.Pause.Enable();
+        });
 
         resendEmailButton.onClick.AddListener(ResendEmail);
     }
@@ -88,11 +101,15 @@ public class LogicScript : MonoBehaviour
     {
         inputActions.UI.PlayAgain.performed -= OnPlayAgain;
 
+        if (playAgainButton != null) playAgainButton.onClick.RemoveListener(RestartGame);
         openCreateAccount.onClick.RemoveAllListeners();
         openSignIn.onClick.RemoveAllListeners();
         skipButton.onClick.RemoveAllListeners();
         createAccountButton.onClick.RemoveAllListeners();
         signInButton.onClick.RemoveAllListeners();
+        closeCreateAccountButton.onClick.RemoveAllListeners();
+        closeSignInButton.onClick.RemoveAllListeners();
+        resendEmailButton.onClick.RemoveAllListeners();
     }
 
     void Start()
@@ -100,7 +117,7 @@ public class LogicScript : MonoBehaviour
         playerScore = 0;
         scoreText.text = $"Current Score: {playerScore}";
 
-        if (AuthManager.Instance.IsSignedIn)
+        if (AuthManager.Instance != null && AuthManager.Instance.IsSignedIn)
         {
             LoadHighScoreFromProfile();
         }
@@ -141,11 +158,11 @@ public class LogicScript : MonoBehaviour
                 newHighScore.gameObject.SetActive(true);
                 newHighScore.text = "NEW HIGH SCORE: " + playerScore;
             }
-            if (!AuthManager.Instance.IsEmailVerified)
-            {
-                verifyEmailWarning.gameObject.SetActive(true);
-                resendEmailButton.gameObject.SetActive(true);
-            }
+
+            // Hidden until we re-check with Firebase, since the cached value is from sign-in time
+            verifyEmailWarning.gameObject.SetActive(false);
+            resendEmailButton.gameObject.SetActive(false);
+            CheckEmailVerification();
         }
         else
         {
@@ -168,6 +185,12 @@ public class LogicScript : MonoBehaviour
 
     private void LoadHighScoreFromProfile()
     {
+        if (AuthManager.Instance == null || GameModeManager.Instance == null)
+        {
+            highScoreText.text = "High Score: 0";
+            return;
+        }
+
         bool isDaily = GameModeManager.Instance.GetCurrentMode() == GameMode.DailySeed;
         highScore = GetCurrentHighScore(isDaily);
         highScoreText.text = (isDaily ? "Daily High Score: " : "High Score: ") + highScore;
@@ -219,8 +242,19 @@ public class LogicScript : MonoBehaviour
         }
     }
 
-    private void ShowCreateAccount() => createAccountCanvas.SetActive(true);
-    private void ShowSignIn() => signInCanvas.SetActive(true);
+    private void ShowCreateAccount()
+    {
+        createAccountCanvas.SetActive(true);
+        inputActions.Player.Disable();
+        inputActions.UI.Pause.Disable();
+    }
+
+    private void ShowSignIn()
+    {
+        signInCanvas.SetActive(true);
+        inputActions.Player.Disable();
+        inputActions.UI.Pause.Disable();
+    }
 
     private void OnPlayAgain(InputAction.CallbackContext ctx)
     {
@@ -228,17 +262,43 @@ public class LogicScript : MonoBehaviour
             RestartGame();
     }
 
+    private async void CheckEmailVerification()
+    {
+        await AuthManager.Instance.RefreshEmailVerified();
+
+        if (!isGameOver || AuthManager.Instance.IsGuest) return;
+
+        bool needsVerify = !AuthManager.Instance.IsEmailVerified;
+        verifyEmailWarning.gameObject.SetActive(needsVerify);
+        resendEmailButton.gameObject.SetActive(needsVerify);
+    }
+
     private async void ResendEmail()
     {
         await AuthManager.Instance.ResendVerificationEmail();
 
         verifyEmailWarning.text = "Verification Email Sent!";
-        StartCoroutine(WaitThreeSeconds());
+        StartCoroutine(RestoreVerifyWarningAfterDelay());
+    }
+
+    IEnumerator RestoreVerifyWarningAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(3);
         verifyEmailWarning.text = "Verify Email to save score to leaderboard!";
     }
 
-    IEnumerator WaitThreeSeconds()
+    public bool getIsGameOver()
     {
-        yield return new WaitForSecondsRealtime(3);
+        return isGameOver;
+    }
+
+    public void hideGameOverScreen()
+    {
+        gameOverScreen.SetActive(false);
+    }
+
+    public void showGameOverScreen()
+    {
+        gameOverScreen.SetActive(true);
     }
 }

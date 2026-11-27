@@ -119,6 +119,20 @@ public class AuthManager : MonoBehaviour
         }
     }
 
+    public async Task RefreshEmailVerified()
+    {
+        if (User == null || User.IsAnonymous) return;
+
+        try
+        {
+            await User.ReloadAsync();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogWarning("Could not refresh email verification status: " + ex.Message);
+        }
+    }
+
     public async Task ResendVerificationEmail()
     {
         if (User != null && !User.IsEmailVerified)
