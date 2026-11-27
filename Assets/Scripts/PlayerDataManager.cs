@@ -402,15 +402,18 @@ public class PlayerDataManager : MonoBehaviour
         {
             long timestamp = ((DateTimeOffset)DateTime.UtcNow).ToUnixTimeSeconds();
             
-            var entry = new
+            int entryScore = isDaily ? Profile.dailyHighScore : Profile.normalHighScore;
+
+            // Firestore's Unity SDK only serializes dictionaries or [FirestoreData] classes, not anonymous types.
+            var entry = new Dictionary<string, object>
             {
-                userId = uid,
-                username = Profile.username,
-                score = isDaily ? Profile.dailyHighScore : Profile.normalHighScore,
-                timestamp = timestamp
+                { "userId", uid },
+                { "username", Profile.username },
+                { "score", entryScore },
+                { "timestamp", timestamp }
             };
 
-            Debug.Log($"Saving leaderboard entry: userId={uid}, username={entry.username}, score={entry.score}, isDaily={isDaily}");
+            Debug.Log($"Saving leaderboard entry: userId={uid}, username={Profile.username}, score={entryScore}, isDaily={isDaily}");
 
             if (isDaily)
             {

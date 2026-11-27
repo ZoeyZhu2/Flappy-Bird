@@ -12,6 +12,8 @@ public class LogicScript : MonoBehaviour
     private int playerScore;
     private int highScore;
     private bool isGameOver = false;
+    private float gameOverTime;
+    private const float PlayAgainInputDelay = 0.6f; // so a jump-tap in flight doesn't instantly restart
 
     private PlayerInputActions inputActions;
 
@@ -137,6 +139,7 @@ public class LogicScript : MonoBehaviour
     {
         if (isGameOver) return; // guard against being triggered twice
         isGameOver = true;
+        gameOverTime = Time.unscaledTime;
         gameOverScreen.SetActive(true);
 
         AudioManager.Instance.MusicPause();
@@ -301,8 +304,21 @@ public class LogicScript : MonoBehaviour
 
     private void OnPlayAgain(InputAction.CallbackContext ctx)
     {
-        if (isGameOver && ctx.performed)
-            RestartGame();
+        if (!isGameOver || !ctx.performed) return;
+
+        // PlayAgain is bound to any key / any tap. Ignore it while typing in a sign-in popup,
+        // when the tap landed on a UI control, or right after dying.
+        if (createAccountCanvas.activeSelf || signInCanvas.activeSelf) return;
+        if (Time.unscaledTime - gameOverTime < PlayAgainInputDelay) return;
+        if (IsPointerOverUI()) return;
+
+        RestartGame();
+    }
+
+    private bool IsPointerOverUI()
+    {
+        var eventSystem = UnityEngine.EventSystems.EventSystem.current;
+        return eventSystem != null && eventSystem.IsPointerOverGameObject();
     }
 
     private async void CheckEmailVerification()
