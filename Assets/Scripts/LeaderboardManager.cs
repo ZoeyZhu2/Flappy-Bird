@@ -27,6 +27,7 @@ public class LeaderboardManager : MonoBehaviour
     private float lastLoadTime = -999f;
     private float lastDailyLoadTime = -999f;
     private bool lastLoadWasDaily = false;
+    private int loadVersion = 0; // lets a newer load supersede an older, slower one
 
     void Start()
     {
@@ -82,9 +83,11 @@ public class LeaderboardManager : MonoBehaviour
             }
         }
 
+        int myVersion = ++loadVersion;
+
         try
         {
-            cachedLeaderboard.Clear();
+            var entries = new List<LeaderboardEntry>();
             
             if (isDaily)
             {
@@ -96,9 +99,12 @@ public class LeaderboardManager : MonoBehaviour
                 
                 var snapshot = await query.GetSnapshotAsync();
                 
+                if (myVersion != loadVersion) return;
+
                 if (snapshot.Documents.Count() == 0)
                 {
                     Debug.LogWarning("No scores found for today's leaderboard");
+                    cachedLeaderboard = entries;
                     DisplayLeaderboard(); // Clear the display
                     return;
                 }
@@ -112,7 +118,7 @@ public class LeaderboardManager : MonoBehaviour
                         score = doc.GetValue<int>("score"),
                         timestamp = doc.GetValue<long>("timestamp")
                     };
-                    cachedLeaderboard.Add(entry);
+                    entries.Add(entry);
                 }
             }
             else
@@ -123,6 +129,7 @@ public class LeaderboardManager : MonoBehaviour
                     .Limit(maxDisplayRows);
                 
                 var snapshot = await query.GetSnapshotAsync();
+                if (myVersion != loadVersion) return;
                 
                 foreach (var doc in snapshot.Documents)
                 {
@@ -133,10 +140,11 @@ public class LeaderboardManager : MonoBehaviour
                         score = doc.GetValue<int>("score"),
                         timestamp = doc.GetValue<long>("timestamp")
                     };
-                    cachedLeaderboard.Add(entry);
+                    entries.Add(entry);
                 }
             }
 
+            cachedLeaderboard = entries;
             lastLoadTime = Time.realtimeSinceStartup;
             lastLoadWasDaily = isDaily;
             if (isDaily)

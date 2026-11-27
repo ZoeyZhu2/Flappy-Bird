@@ -109,14 +109,15 @@ public class PauseManager : MonoBehaviour
 
         AudioManager.Instance.PlaySoundFX(pressSound, transform, volume);
         isPaused = false;
-        Time.timeScale = 1f; // Resume the game
+        bool gameOver = logicScript != null && logicScript.getIsGameOver();
+        Time.timeScale = gameOver ? 0f : 1f; // Resume the game (stay frozen if the run already ended)
         if (pausedScreen != null) pausedScreen.SetActive(false); // Hide the paused screen
         if (pauseButton != null) pauseButton.SetActive(true); // Show the pause button
-        if (inputActions != null)
+        if (inputActions != null && !gameOver)
         {
             inputActions.Player.Enable(); // restore gameplay inputs
         }
-        if (logicScript != null && logicScript.getIsGameOver())
+        if (gameOver)
         {
             logicScript.showGameOverScreen();
         }

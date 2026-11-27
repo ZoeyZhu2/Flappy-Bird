@@ -77,6 +77,15 @@ public class AudioManager : MonoBehaviour
         OnSceneLoaded(currentScene, LoadSceneMode.Single);
     }
 
+    private void PlayMusicForScene(int buildIndex)
+    {
+        switch (buildIndex)
+        {
+            case 0: PlayStartScreenMusic(); break;
+            case 1: PlayGameMusic(); break;
+        }
+    }
+
     public void ReapplyVolumeSettings()
     {
         var profile = PlayerDataManager.Instance?.Profile;
@@ -209,6 +218,13 @@ public class AudioManager : MonoBehaviour
 
         //music continues running but muted
         backgroundMusicSource.mute = musicMuted;
+
+        // If music was muted when the scene loaded, PlayMusic() skipped it, so nothing is playing yet.
+        if (!musicMuted && backgroundMusicSource.clip == null)
+        {
+            PlayMusicForScene(SceneManager.GetActiveScene().buildIndex);
+        }
+
         PlayerDataManager.Instance?.UpdateMusicMute(musicMuted);
     }
 

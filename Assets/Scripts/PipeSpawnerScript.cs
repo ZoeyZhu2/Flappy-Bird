@@ -54,6 +54,8 @@ public class PipeSpawnerScript : MonoBehaviour
     {
         // Debug.Log($"Timer BEFORE: {timer}, deltaTime: {Time.deltaTime}, timeScale: {Time.timeScale}");
     
+        if (rng == null) return; // Start() bailed out (no GameModeManager)
+
         timer += Time.deltaTime;
     
         // Debug.Log($"Timer AFTER: {timer}, spawnRate: {spawnRate}");

@@ -84,14 +84,12 @@ public class LogicScript : MonoBehaviour
         closeCreateAccountButton.onClick.AddListener(() =>
         {
             createAccountCanvas.SetActive(false);
-            inputActions.Player.Enable();
-            inputActions.UI.Pause.Enable();
+            SetGameplayInput(true);
         });
         closeSignInButton.onClick.AddListener(() =>
         {
             signInCanvas.SetActive(false);
-            inputActions.Player.Enable();
-            inputActions.UI.Pause.Enable();
+            SetGameplayInput(true);
         });
 
         resendEmailButton.onClick.AddListener(ResendEmail);
@@ -130,12 +128,14 @@ public class LogicScript : MonoBehaviour
 
     public void AddScore(int amount)
     {
+        if (isGameOver) return; // bird can drift through a gap after dying
         playerScore += amount;
         scoreText.text = $"Current Score: {playerScore}";
     }
 
     public void GameOver()
     {
+        if (isGameOver) return; // guard against being triggered twice
         isGameOver = true;
         gameOverScreen.SetActive(true);
 
@@ -256,15 +256,31 @@ public class LogicScript : MonoBehaviour
     private void ShowCreateAccount()
     {
         createAccountCanvas.SetActive(true);
-        inputActions.Player.Disable();
-        inputActions.UI.Pause.Disable();
+        SetGameplayInput(false);
     }
 
     private void ShowSignIn()
     {
         signInCanvas.SetActive(true);
-        inputActions.Player.Disable();
-        inputActions.UI.Pause.Disable();
+        SetGameplayInput(false);
+    }
+
+    // Once the run has ended GameOver() keeps gameplay/pause input off on purpose,
+    // so popups must not turn it back on.
+    private void SetGameplayInput(bool enabled)
+    {
+        if (isGameOver) return;
+
+        if (enabled)
+        {
+            inputActions.Player.Enable();
+            inputActions.UI.Pause.Enable();
+        }
+        else
+        {
+            inputActions.Player.Disable();
+            inputActions.UI.Pause.Disable();
+        }
     }
 
     private void OnPlayAgain(InputAction.CallbackContext ctx)

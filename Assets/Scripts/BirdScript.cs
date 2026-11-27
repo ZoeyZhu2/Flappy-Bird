@@ -71,6 +71,7 @@ public class BirdScript : MonoBehaviour
 
     private void Die()
     {
+        if (!birdIsAlive) return; // already dead (e.g. bird keeps colliding while falling)
         AudioManager.Instance.PlaySoundFX(deathSound, transform, deathVolume);
         logic.GameOver();
         birdIsAlive = false;

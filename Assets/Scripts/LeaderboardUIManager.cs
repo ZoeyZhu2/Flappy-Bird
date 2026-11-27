@@ -10,6 +10,7 @@ public class LeaderboardUIController : MonoBehaviour
     [SerializeField] private Button normalLeaderboard;
     [SerializeField] private Button dailyLeaderboard;
     [SerializeField] private Button closeButton;
+    private bool dailySelected = false;
 
 
     void OnEnable()
@@ -28,8 +29,9 @@ public class LeaderboardUIController : MonoBehaviour
 
     public async void ShowDailyLeaderboard()
     {
+        dailySelected = true;
         await leaderboardManager.LoadLeaderboard(isDaily: true);
-        if (countdownTimer != null)
+        if (dailySelected && countdownTimer != null)
         {
             countdownTimer.StartDailyCountdown();
         }
@@ -45,6 +47,7 @@ public class LeaderboardUIController : MonoBehaviour
 
     public async void ShowNormalLeaderboard()
     {
+        dailySelected = false;
         HideDailyLeaderboard();
         await leaderboardManager.LoadLeaderboard();
         if (countdownTimer != null)

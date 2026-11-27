@@ -55,9 +55,45 @@ public class PlayerDataManager : MonoBehaviour
 
     private static string Today => DateTime.UtcNow.ToString("yyyyMMdd");
 
+    // Settings changes (slider drags, scene-load volume re-applies) are batched into one save
+    // instead of writing to Firestore on every change.
+    private const float SaveDelaySeconds = 1.5f;
+    private bool savePending = false;
+
+    private void ScheduleSave()
+    {
+        if (savePending) return;
+        savePending = true;
+        StartCoroutine(SaveAfterDelay());
+    }
+
+    private System.Collections.IEnumerator SaveAfterDelay()
+    {
+        yield return new WaitForSecondsRealtime(SaveDelaySeconds);
+        FlushPendingSave();
+    }
+
+    private void FlushPendingSave()
+    {
+        if (!savePending) return;
+        savePending = false;
+        _ = SaveProfile();
+    }
+
+    void OnApplicationPause(bool paused)
+    {
+        if (paused) FlushPendingSave(); // mobile: app may be killed while backgrounded
+    }
+
+    void OnApplicationQuit()
+    {
+        FlushPendingSave();
+    }
+
     /// <summary>Clears the in-memory profile (call on sign-out so the next user doesn't see stale data).</summary>
     public void ClearProfile()
     {
+        savePending = false;
         Profile = null;
         uid = null;
     }
@@ -273,28 +309,28 @@ public class PlayerDataManager : MonoBehaviour
     {
         if (Profile == null) return;
         Profile.musicVolume = value;
-        _ = SaveProfile();
+        ScheduleSave();
     }
 
     public void UpdateSoundFXVolume(float value)
     {
         if (Profile == null) return;
         Profile.soundFXVolume = value;
-        _ = SaveProfile();
+        ScheduleSave();
     }
 
     public void UpdateMusicMute(bool muted)
     {
         if (Profile == null) return;
         Profile.musicMuted = muted;
-        _ = SaveProfile();
+        ScheduleSave();
     }
 
     public void UpdateSoundFXMute(bool muted)
     {
         if (Profile == null) return;
         Profile.soundFXMuted = muted;
-        _ = SaveProfile();
+        ScheduleSave();
     }
 
     // Add this to your existing PlayerDataManager class
