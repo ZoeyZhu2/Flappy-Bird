@@ -30,10 +30,7 @@ public class LeaderboardManager : MonoBehaviour
 
     void Start()
     {
-        if (db == null)
-        {
-            db = FirebaseFirestore.DefaultInstance;
-        }
+        // Firestore is created lazily in LoadLeaderboard, after Firebase has finished initializing.
     }
 
     public async Task LoadLeaderboard(bool isDaily = false)
@@ -188,6 +185,7 @@ public class LeaderboardManager : MonoBehaviour
     public void RefreshLeaderboard(bool isDaily = false)
     {
         lastLoadTime = -999f; // Force reload
+        lastDailyLoadTime = -999f;
         _ = LoadLeaderboard(isDaily);
     }
 

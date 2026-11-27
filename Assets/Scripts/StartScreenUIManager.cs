@@ -44,6 +44,9 @@ public class StartScreenUIManager : MonoBehaviour
             // User already signed in, go straight to start screen
             OpenStartScreen();
             CloseSignInScreen();
+
+            // Firebase restores the session on launch, but the profile still has to be loaded
+            _ = PlayerDataManager.Instance.EnsureProfileLoaded();
         }
         else
         {

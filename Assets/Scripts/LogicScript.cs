@@ -120,6 +120,7 @@ public class LogicScript : MonoBehaviour
         if (AuthManager.Instance != null && AuthManager.Instance.IsSignedIn)
         {
             LoadHighScoreFromProfile();
+            LoadProfileIfMissing();
         }
         else
         {
@@ -175,10 +176,20 @@ public class LogicScript : MonoBehaviour
         highScoreText.text = (isDaily ? "Daily High Score: " : "High Score: ") + highScore;
     }
 
+    private async void LoadProfileIfMissing()
+    {
+        if (PlayerDataManager.Instance == null || PlayerDataManager.Instance.Profile != null) return;
+
+        await PlayerDataManager.Instance.EnsureProfileLoaded();
+        if (this != null && !isGameOver) LoadHighScoreFromProfile();
+    }
+
     private int GetCurrentHighScore(bool isDaily)
     {
         var profile = PlayerDataManager.Instance.Profile;
         if (profile == null) return 0;
+
+        PlayerDataManager.Instance.RolloverDailyIfNeeded();
 
         return isDaily ? profile.dailyHighScore : profile.normalHighScore;
     }

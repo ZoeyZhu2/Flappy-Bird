@@ -29,7 +29,10 @@ public class PlayerDataManager : MonoBehaviour
 {
     public static PlayerDataManager Instance;
 
+    // Created lazily: touching FirebaseFirestore.DefaultInstance before Firebase's dependency check
+    // finishes can fail on Android (e.g. outdated Google Play Services).
     FirebaseFirestore db;
+    FirebaseFirestore Db => db ??= FirebaseFirestore.DefaultInstance;
     string uid;
 
     public PlayerProfile Profile { get; private set; }
@@ -37,6 +40,7 @@ public class PlayerDataManager : MonoBehaviour
     //to track guest high scores
     private const string GUEST_HIGH_SCORE_KEY = "guest_normal_high_score";
     private const string GUEST_DAILY_HIGH_SCORE_KEY = "guest_daily_high_score";
+    private const string GUEST_DAILY_DATE_KEY = "guest_daily_high_score_date";
     void Awake()
     {
         if (Instance != null)
@@ -47,8 +51,71 @@ public class PlayerDataManager : MonoBehaviour
 
         Instance = this;
         DontDestroyOnLoad(gameObject);
+    }
 
-        db = FirebaseFirestore.DefaultInstance;
+    private static string Today => DateTime.UtcNow.ToString("yyyyMMdd");
+
+    /// <summary>Clears the in-memory profile (call on sign-out so the next user doesn't see stale data).</summary>
+    public void ClearProfile()
+    {
+        Profile = null;
+        uid = null;
+    }
+
+    /// <summary>
+    /// Loads the profile if a user is signed in (e.g. Firebase restored the session on app launch)
+    /// but no profile has been loaded yet.
+    /// </summary>
+    public async Task EnsureProfileLoaded()
+    {
+        if (Profile != null) return;
+        if (AuthManager.Instance == null || !AuthManager.Instance.IsSignedIn) return;
+
+        try
+        {
+            await LoadOrCreateUser();
+            AudioManager.Instance?.ReapplyVolumeSettings();
+        }
+        catch (System.Exception ex)
+        {
+            Debug.LogError("Failed to load profile: " + ex.Message);
+        }
+    }
+
+    /// <summary>Resets the daily high score if it was set on a previous (UTC) day.</summary>
+    public void RolloverDailyIfNeeded()
+    {
+        if (Profile == null) return;
+
+        string today = Today;
+        if (Profile.dailyHighScoreDate != today)
+        {
+            Profile.dailyHighScore = 0;
+            Profile.dailyHighScoreDate = today;
+        }
+    }
+
+    private void SaveGuestScores()
+    {
+        if (Profile == null) return;
+
+        PlayerPrefs.SetInt(GUEST_HIGH_SCORE_KEY, Profile.normalHighScore);
+        PlayerPrefs.SetInt(GUEST_DAILY_HIGH_SCORE_KEY, Profile.dailyHighScore);
+        PlayerPrefs.SetString(GUEST_DAILY_DATE_KEY, Profile.dailyHighScoreDate);
+        PlayerPrefs.Save();
+    }
+
+    // Reads a field if present; keeps the default instead of throwing when it's missing or the wrong type.
+    private static T ReadField<T>(DocumentSnapshot snap, string field, T fallback)
+    {
+        try
+        {
+            return snap.TryGetValue<T>(field, out T value) && value != null ? value : fallback;
+        }
+        catch (System.Exception)
+        {
+            return fallback;
+        }
     }
 
     public async Task CreateNewUser(string username, string email)
@@ -59,7 +126,7 @@ public class PlayerDataManager : MonoBehaviour
         {
             username = username,
             email = email,
-            dailyHighScoreDate = DateTime.UtcNow.ToString("yyyyMMdd")
+            dailyHighScoreDate = Today
         };
 
         try
@@ -84,53 +151,56 @@ public class PlayerDataManager : MonoBehaviour
             Profile = new PlayerProfile();
             Profile.normalHighScore = PlayerPrefs.GetInt(GUEST_HIGH_SCORE_KEY, 0);
             Profile.dailyHighScore = PlayerPrefs.GetInt(GUEST_DAILY_HIGH_SCORE_KEY, 0);
-            Profile.dailyHighScoreDate = System.DateTime.UtcNow.ToString("yyyyMMdd");
+            Profile.dailyHighScoreDate = PlayerPrefs.GetString(GUEST_DAILY_DATE_KEY, "");
+            RolloverDailyIfNeeded();
             return;
         }
 
-        DocumentReference doc = db.Collection("users").Document(uid);
+        DocumentReference doc = Db.Collection("users").Document(uid);
         var snap = await doc.GetSnapshotAsync();
 
         if (!snap.Exists)
         {
             Debug.Log("User document doesn't exist, creating new profile");
-            Profile = new PlayerProfile();
+            Profile = new PlayerProfile { dailyHighScoreDate = Today };
             await SaveProfile();
         }
         else
         {
-            try
+            // Read each field individually so a missing/odd field keeps its default instead of
+            // discarding the whole profile (which the next save would then overwrite in Firestore).
+            var defaults = new PlayerProfile();
+            Profile = new PlayerProfile
             {
-                Profile = new PlayerProfile
-                {
-                    username = snap.GetValue<string>("username") ?? "",
-                    email = snap.GetValue<string>("email") ?? "",
-                    normalHighScore = snap.GetValue<int>("normalHighScore"),
-                    dailyHighScore = snap.GetValue<int>("dailyHighScore"),
-                    dailyHighScoreDate = snap.GetValue<string>("dailyHighScoreDate") ?? "",
-                    totalRuns = snap.GetValue<int>("totalRuns"),
-                    totalPipes = snap.GetValue<int>("totalPipes"),
-                    musicVolume = snap.GetValue<float>("musicVolume"),
-                    soundFXVolume = snap.GetValue<float>("soundFXVolume"),
-                    musicMuted = snap.GetValue<bool>("musicMuted"),
-                    soundFXMuted = snap.GetValue<bool>("soundFXMuted")
-                };
-                Debug.Log("Profile loaded successfully");
-            }
-            catch (System.Exception ex)
-            {
-                Debug.LogError("Failed to convert document to PlayerProfile: " + ex.Message);
-                Debug.Log("Document data: " + snap.GetValue<string>("username")); // Debug what's actually there
-                
-                // Fallback: create empty profile
-                Profile = new PlayerProfile();
-            }
+                username = ReadField(snap, "username", ""),
+                email = ReadField(snap, "email", ""),
+                normalHighScore = ReadField(snap, "normalHighScore", defaults.normalHighScore),
+                dailyHighScore = ReadField(snap, "dailyHighScore", defaults.dailyHighScore),
+                dailyHighScoreDate = ReadField(snap, "dailyHighScoreDate", ""),
+                totalRuns = ReadField(snap, "totalRuns", defaults.totalRuns),
+                totalPipes = ReadField(snap, "totalPipes", defaults.totalPipes),
+                musicVolume = ReadField(snap, "musicVolume", defaults.musicVolume),
+                soundFXVolume = ReadField(snap, "soundFXVolume", defaults.soundFXVolume),
+                musicMuted = ReadField(snap, "musicMuted", defaults.musicMuted),
+                soundFXMuted = ReadField(snap, "soundFXMuted", defaults.soundFXMuted)
+            };
+            RolloverDailyIfNeeded();
+            Debug.Log("Profile loaded successfully");
         }
     }
 
     public async Task SaveProfile()
     {
         if (Profile == null) return;
+
+        // Guests keep their data locally only; don't write anonymous users to Firestore.
+        if (AuthManager.Instance != null && AuthManager.Instance.IsGuest)
+        {
+            SaveGuestScores();
+            return;
+        }
+
+        if (string.IsNullOrEmpty(uid)) return;
 
         try
         {
@@ -149,7 +219,7 @@ public class PlayerDataManager : MonoBehaviour
                 { "soundFXMuted", Profile.soundFXMuted }
             };
 
-            await db.Collection("users").Document(uid).SetAsync(data);
+            await Db.Collection("users").Document(uid).SetAsync(data);
             Debug.Log("Profile saved successfully!");
         }
         catch (System.Exception ex)
@@ -274,12 +344,12 @@ public class PlayerDataManager : MonoBehaviour
             if (isDaily)
             {
                 string today = DateTime.UtcNow.ToString("yyyyMMdd");
-                await db.Collection("leaderboards").Document("daily").Collection(today).Document(uid).SetAsync(entry);
+                await Db.Collection("leaderboards").Document("daily").Collection(today).Document(uid).SetAsync(entry);
                 Debug.Log($"Daily leaderboard entry saved for {today}");
             }
             else
             {
-                await db.Collection("leaderboards").Document("normal").Collection("scores").Document(uid).SetAsync(entry);
+                await Db.Collection("leaderboards").Document("normal").Collection("scores").Document(uid).SetAsync(entry);
                 Debug.Log("Normal leaderboard entry saved");
             }
         }
@@ -293,26 +363,17 @@ public class PlayerDataManager : MonoBehaviour
     {
         if (Profile == null) return;
 
+        bool isGuest = AuthManager.Instance != null && AuthManager.Instance.IsGuest;
+
         if (isDaily)
         {
-            string today = DateTime.UtcNow.ToString("yyyyMMdd");
-
-            if (Profile.dailyHighScoreDate != today)
-            {
-                Profile.dailyHighScore = 0;
-                Profile.dailyHighScoreDate = today;
-            }
+            RolloverDailyIfNeeded();
 
             if (score > Profile.dailyHighScore)
             {
                 Profile.dailyHighScore = score;
                 _ = SaveProfile();
                 _ = UpdateLeaderboardEntry(isDaily: true);
-            }
-
-            if (AuthManager.Instance.IsGuest)
-            {
-                PlayerPrefs.SetInt(GUEST_DAILY_HIGH_SCORE_KEY, Profile.dailyHighScore);
             }
         }
         else
@@ -323,10 +384,8 @@ public class PlayerDataManager : MonoBehaviour
                 _ = SaveProfile();
                 _ = UpdateLeaderboardEntry(isDaily: false);
             }
-            if (AuthManager.Instance.IsGuest)
-            {
-                PlayerPrefs.SetInt(GUEST_HIGH_SCORE_KEY, Profile.normalHighScore);
-            }
         }
+
+        if (isGuest) SaveGuestScores();
     }
 }

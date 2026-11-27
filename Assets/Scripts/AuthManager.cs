@@ -116,6 +116,7 @@ public class AuthManager : MonoBehaviour
         if (Auth != null)
         {
             Auth.SignOut();
+            PlayerDataManager.Instance?.ClearProfile();
         }
     }
 
